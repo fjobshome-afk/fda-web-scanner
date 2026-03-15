@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (matches auth uid)
+    // Fields:
+    //   - email: string (required)
+    //   - displayName: string (optional)
+    //   - photoURL: string (optional)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: scans
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required)
+    //   - url: string (required)
+    //   - scanDate: string (required, ISO 8601)
+    //   - riskScore: number (required)
+    //   - riskLevel: string (required)
+    //   - summary: string (required)
+    //   - threats: list (optional)
+    //   - recommendations: list (optional)
+    //
+    // Collection: monitors
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required)
+    //   - url: string (required)
+    //   - createdAt: string (required, ISO 8601)
+    //   - lastScanDate: string (optional, ISO 8601)
+    //   - lastRiskScore: number (optional)
+    //   - lastRiskLevel: string (optional)
+    //   - status: string (required, 'active' or 'paused')
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function uidUnchanged() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('userId' in request.resource.data) || request.resource.data.userId == resource.data.userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidUser() {
+      return hasRequiredFields(['email', 'createdAt']) &&
+             isValidEmail(request.resource.data.email) &&
+             isValidDateString(request.resource.data.createdAt) &&
+             (!('displayName' in request.resource.data) || request.resource.data.displayName is string) &&
+             (!('photoURL' in request.resource.data) || request.resource.data.photoURL is string);
+    }
+
+    function isValidScan() {
+      return hasRequiredFields(['userId', 'url', 'scanDate', 'riskScore', 'riskLevel', 'summary']) &&
+             request.resource.data.userId == request.auth.uid &&
+             request.resource.data.url is string && request.resource.data.url.size() < 2048 &&
+             isValidDateString(request.resource.data.scanDate) &&
+             request.resource.data.riskScore is number &&
+             request.resource.data.riskLevel is string && request.resource.data.riskLevel.size() < 50 &&
+             request.resource.data.summary is string && request.resource.data.summary.size() < 10000 &&
+             (!('threats' in request.resource.data) || request.resource.data.threats is list) &&
+             (!('recommendations' in request.resource.data) || request.resource.data.recommendations is list);
+    }
+
+    function isValidMonitor() {
+      return hasRequiredFields(['userId', 'url', 'createdAt', 'status']) &&
+             request.resource.data.userId == request.auth.uid &&
+             request.resource.data.url is string && request.resource.data.url.size() < 2048 &&
+             isValidDateString(request.resource.data.createdAt) &&
+             request.resource.data.status in ['active', 'paused'] &&
+             (!('lastScanDate' in request.resource.data) || isValidDateString(request.resource.data.lastScanDate)) &&
+             (!('lastRiskScore' in request.resource.data) || request.resource.data.lastRiskScore is number) &&
+             (!('lastRiskLevel' in request.resource.data) || request.resource.data.lastRiskLevel is string) &&
+             (!('lastHash' in request.resource.data) || request.resource.data.lastHash is string);
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser();
+      allow update: if isOwner(userId) && isValidUser() && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    match /scans/{scanId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidScan() && uidUnchanged();
+      allow update: if isDocOwner() && isValidScan() && uidNotModified() && request.resource.data.scanDate == resource.data.scanDate;
+      allow delete: if isDocOwner();
+    }
+
+    match /monitors/{monitorId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() && isValidMonitor() && uidUnchanged();
+      allow update: if isDocOwner() && isValidMonitor() && uidNotModified() && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isDocOwner();
+    }
+  }
+}

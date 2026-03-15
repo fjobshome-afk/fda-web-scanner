@@ -1,0 +1,5 @@
+{
+  "name": "FDA Web Scanner",
+  "description": "Website security scanner for detecting backdoors, malware, and cloaking.",
+  "requestFramePermissions": []
+}

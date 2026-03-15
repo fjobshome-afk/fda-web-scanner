@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and preferences",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "Scan": {
+      "title": "Scan",
+      "description": "A record of a completed scan",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "url": { "type": "string" },
+        "scanDate": { "type": "string", "format": "date-time" },
+        "riskScore": { "type": "number" },
+        "riskLevel": { "type": "string" },
+        "summary": { "type": "string" },
+        "threats": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "recommendations": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["userId", "url", "scanDate", "riskScore", "riskLevel", "summary"]
+    },
+    "Monitor": {
+      "title": "Monitor",
+      "description": "A website configured for real-time monitoring",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "url": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastScanDate": { "type": "string", "format": "date-time" },
+        "lastRiskScore": { "type": "number" },
+        "lastRiskLevel": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "paused"] }
+      },
+      "required": ["userId", "url", "createdAt", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/Scan" },
+      "description": "Scan history records"
+    },
+    "/monitors/{monitorId}": {
+      "schema": { "$ref": "#/entities/Monitor" },
+      "description": "Monitored websites"
+    }
+  }
+}
